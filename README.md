@@ -54,7 +54,9 @@ prompt — for SwiftUI previews and tests. Your own fake is a conformance to
 ### Behaviour worth knowing
 
 - The stream **always ends**: on the final result, on `stop()`, when you stop iterating,
-  or with an error. Starting a new `transcribe` ends the previous one.
+  when the recogniser itself is released, or with an error. Each of them releases the
+  microphone. Starting a new `transcribe` ends the previous one.
+- Results arrive in the order they were recognised.
 - With `.recording`, the shared `AVAudioSession` is set to `.record` / `.measurement` /
   `.duckOthers` while transcribing and **deactivated afterwards**, so other audio in your
   app is only ducked during the dictation.

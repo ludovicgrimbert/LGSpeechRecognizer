@@ -86,6 +86,15 @@ struct LiveSpeechRecognizerTests {
         await recognizer.stop()
         await recognizer.stop()
     }
+
+    @Test("a session stopped before it starts never reaches the microphone")
+    func stoppedSessionDoesNotStart() async throws {
+        let session = SystemRecognitionSession(configuration: SpeechRecognitionConfiguration())
+        session.stop()
+        await session.waitUntilStopped()
+        // Starting for real would throw .notAuthorized here; a stopped session does not try.
+        try await session.start { _ in Issue.record("A stopped session reported an event") }
+    }
 }
 
 @Suite("Configuration and errors")
