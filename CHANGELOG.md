@@ -3,6 +3,31 @@
 All notable changes to this package. [Keep a Changelog](https://keepachangelog.com) format,
 [SemVer](https://semver.org) — on `0.x`, minor versions may break source compatibility.
 
+## [1.0.1] - 2026-12-29
+
+No API change.
+
+### Fixed (live recogniser)
+- A transcription restarted right after another one (a second `transcribe`, or `stop()` then
+  `transcribe`) could end at once with the cancellation error of the previous one — a
+  transcription now only hears its own recognition task.
+- Results could reach the stream out of order, each one travelling in its own task — they are
+  yielded from the recognition callback itself.
+- Releasing the recogniser while it transcribed left the stream open forever and the
+  `.record` / `.duckOthers` audio session active — the stream ends and the microphone is
+  released, as they are when the consumer is cancelled, without relying on `stop()`.
+- When the audio engine failed to start, the stream could report the cancellation of the
+  recognition task instead of `audioEngineFailed`.
+
+### Changed
+- Starting and stopping the audio engine and the audio session run on the package's own
+  serial queue, no longer on a Swift Concurrency thread or on the thread that cancels the
+  transcription (the main one, from a view model).
+
+### Internal
+- The Speech and audio frameworks sit behind a `RecognitionSession`; `LiveSpeechRecognizer`
+  is tested over a fake one, without a microphone: ordering, restart, release, cancellation.
+
 ## [1.0.0] - 2026-09-12
 
 First stable release: the API is the `SpeechRecognizer` protocol introduced in 0.3.0.
