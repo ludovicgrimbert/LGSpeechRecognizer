@@ -4,7 +4,6 @@
 //
 
 import AVFoundation
-import os
 import Speech
 
 /// The real session: an `AVAudioEngine` tap on the microphone feeding one `SFSpeechRecognizer`
@@ -21,17 +20,18 @@ final class SystemRecognitionSession: RecognitionSession, @unchecked Sendable {
     /// the caller's thread, which is the main one when a view model cancels its transcription.
     private static let queue = DispatchQueue(label: "LGSpeechRecognizer.session")
 
+    /// How long the final result is waited for once the capture has been cut.
+    private static let finalResultTimeout: DispatchTimeInterval = .seconds(3)
+
     private let configuration: SpeechRecognitionConfiguration
-    /// Closed when the session is released, so that nothing is reported from then on: the
-    /// recognition task that `release()` cancels calls back once more, with an error, and
-    /// that error must not be taken for the reason the transcription ended.
-    private let forwardsEvents = OSAllocatedUnfairLock(initialState: true)
 
     // Only touched on `queue`.
     private var recognizer: SFSpeechRecognizer?
     private var request: SFSpeechAudioBufferRecognitionRequest?
     private var recognitionTask: SFSpeechRecognitionTask?
     private var audioEngine: AVAudioEngine?
+    private var reporter: RecognitionReporter?
+    private var cutObserver: CaptureCutObserver?
     private var deactivatesAudioSession = false
     private var isStopped = false
 
@@ -117,28 +117,25 @@ final class SystemRecognitionSession: RecognitionSession, @unchecked Sendable {
             throw SpeechRecognitionError.invalidInputFormat
         }
 
+        let reporter = RecognitionReporter(onEvent: onEvent)
+        self.reporter = reporter
         self.recognizer = recognizer
         self.request = request
         // The handler runs on the recogniser's queue, one call at a time, so the events keep
         // the order the framework produced them in. Keep it out of any actor: a handler that
         // captured an actor's `self` would be isolated to it, and Swift traps when the
         // framework then calls it from its own queue.
-        recognitionTask = recognizer.recognitionTask(with: request) { [forwardsEvents] result, error in
-            guard forwardsEvents.withLock({ $0 }) else { return }
-            if let result {
-                // Converted here: the SF classes are not Sendable, the structs are.
-                onEvent(.result(SpeechRecognitionResult(result)))
-            } else if let error {
-                onEvent(.failed(error))
-            } else {
-                // Documented as impossible by the framework; ending the stream beats crashing the host app.
-                onEvent(.ended)
-            }
+        recognitionTask = recognizer.recognitionTask(with: request) { result, error in
+            // Converted here: the SF classes are not Sendable, the structs are.
+            reporter.taskCalledBack(result: result.map(SpeechRecognitionResult.init), error: error)
         }
         inputNode.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in
             request.append(buffer)
         }
         audioEngine = engine
+        cutObserver = CaptureCutObserver(engine: engine) { [weak self] in
+            self?.captureWasCut()
+        }
         engine.prepare()
         do {
             try engine.start()
@@ -147,13 +144,41 @@ final class SystemRecognitionSession: RecognitionSession, @unchecked Sendable {
         }
     }
 
+    // MARK: Capture cut from outside
+
+    /// A phone call, the audio hardware changing…: the microphone no longer feeds the
+    /// recognition. End the audio so that the recogniser delivers its final result for what
+    /// was said so far, which ends the transcription as a completed one does.
+    ///
+    /// Called on the thread that posted the notification, hence the hop.
+    private func captureWasCut() {
+        Self.queue.async { [self] in
+            guard !isStopped, let reporter, reporter.captureWasCut() else { return }
+            stopCapturing()
+            request?.endAudio()
+            request = nil
+            // The recogniser answers with the final result or with an error; should it stay
+            // silent, the transcription still ends.
+            Self.queue.asyncAfter(deadline: .now() + Self.finalResultTimeout) {
+                reporter.stopWaitingForFinalResult()
+            }
+        }
+    }
+
     // MARK: Stopping
 
-    private func release() {
-        forwardsEvents.withLock { $0 = false }
+    private func stopCapturing() {
         audioEngine?.stop()
         audioEngine?.inputNode.removeTap(onBus: 0)
         audioEngine = nil
+    }
+
+    private func release() {
+        reporter?.close()
+        reporter = nil
+        cutObserver?.invalidate()
+        cutObserver = nil
+        stopCapturing()
         request?.endAudio()
         request = nil
         recognitionTask?.cancel()

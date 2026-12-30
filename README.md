@@ -57,6 +57,10 @@ prompt — for SwiftUI previews and tests. Your own fake is a conformance to
   when the recogniser itself is released, or with an error. Each of them releases the
   microphone. Starting a new `transcribe` ends the previous one.
 - Results arrive in the order they were recognised.
+- A phone call, Siri, an alarm, or AirPods connecting or leaving while transcribing **ends
+  the transcription**: you get the final result for what was said so far, then the stream
+  ends without an error. Reflect it in your UI when the loop ends, and start a new
+  `transcribe` to carry on.
 - With `.recording`, the shared `AVAudioSession` is set to `.record` / `.measurement` /
   `.duckOthers` while transcribing and **deactivated afterwards**, so other audio in your
   app is only ducked during the dictation.
