@@ -3,25 +3,7 @@
 All notable changes to this package. [Keep a Changelog](https://keepachangelog.com) format,
 [SemVer](https://semver.org) — on `0.x`, minor versions may break source compatibility.
 
-## [1.0.2] - 2026-12-29
-
-No API change.
-
-### Fixed (live recogniser)
-- A transcription went silent for good, without ending or failing, when the microphone
-  capture was cut from outside: the system deactivating the audio session (a phone call,
-  Siri, an alarm, another app taking the audio), the audio hardware changing format (AirPods
-  connecting or leaving, upon which `AVAudioEngine` stops itself) or the media services
-  restarting. The audio is now ended, the recogniser delivers its final result for what was
-  said so far, and the stream ends as a completed transcription does — never with an error
-  caused by the cut. Start a new transcription to carry on.
-
-### Internal
-- From iOS 27 the cut is read from `AVAudioSession.didBecomeInactiveNotification`, the
-  system's deactivations only; up to iOS 26 from the interruption notification that iOS 27
-  deprecates.
-
-## [1.0.1] - 2026-12-29
+## [1.0.1] - 2026-12-30
 
 No API change.
 
@@ -36,6 +18,13 @@ No API change.
   released, as they are when the consumer is cancelled, without relying on `stop()`.
 - When the audio engine failed to start, the stream could report the cancellation of the
   recognition task instead of `audioEngineFailed`.
+- A transcription went silent for good, without ending or failing, when the microphone
+  capture was cut from outside: the system deactivating the audio session (a phone call,
+  Siri, an alarm, another app taking the audio), the audio hardware changing format (AirPods
+  connecting or leaving, upon which `AVAudioEngine` stops itself) or the media services
+  restarting. The audio is now ended, the recogniser delivers its final result for what was
+  said so far, and the stream ends as a completed transcription does — never with an error
+  caused by the cut. Start a new transcription to carry on.
 
 ### Changed
 - Starting and stopping the audio engine and the audio session run on the package's own
@@ -45,6 +34,9 @@ No API change.
 ### Internal
 - The Speech and audio frameworks sit behind a `RecognitionSession`; `LiveSpeechRecognizer`
   is tested over a fake one, without a microphone: ordering, restart, release, cancellation.
+- From iOS 27 the cut of a capture is read from `AVAudioSession.didBecomeInactiveNotification`,
+  the system's deactivations only; up to iOS 26 from the interruption notification that
+  iOS 27 deprecates.
 
 ## [1.0.0] - 2026-09-12
 
